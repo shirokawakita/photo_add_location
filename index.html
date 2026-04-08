@@ -1,0 +1,1237 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>写真に緯度・経度を追加（EXIF GPS）</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #0b0f17;
+        --card: #111827;
+        --muted: #94a3b8;
+        --text: #e5e7eb;
+        --border: rgba(148, 163, 184, 0.25);
+        --accent: #60a5fa;
+        --danger: #fb7185;
+        --ok: #34d399;
+        --shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        --radius: 14px;
+      }
+
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f6f7fb;
+          --card: #ffffff;
+          --muted: #475569;
+          --text: #0f172a;
+          --border: rgba(2, 6, 23, 0.12);
+          --accent: #2563eb;
+          --danger: #e11d48;
+          --ok: #059669;
+          --shadow: 0 10px 26px rgba(2, 6, 23, 0.12);
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial,
+          "Apple Color Emoji", "Segoe UI Emoji";
+        background: radial-gradient(1200px 800px at 15% 10%, rgba(96, 165, 250, 0.22), transparent 50%),
+          radial-gradient(900px 650px at 90% 0%, rgba(52, 211, 153, 0.18), transparent 45%),
+          var(--bg);
+        color: var(--text);
+      }
+
+      .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 22px 16px 40px;
+      }
+
+      header {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+
+      h1 {
+        font-size: 18px;
+        margin: 0;
+        letter-spacing: 0.2px;
+      }
+
+      .sub {
+        margin-top: 6px;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1.2fr 0.8fr;
+        gap: 14px;
+      }
+
+      @media (max-width: 920px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        background: color-mix(in oklab, var(--card), transparent 0%);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+
+      .cardHead {
+        padding: 14px 14px 10px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .cardHead h2 {
+        font-size: 14px;
+        margin: 0;
+        letter-spacing: 0.2px;
+      }
+
+      .cardBody {
+        padding: 14px;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      @media (max-width: 520px) {
+        .row {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      label {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      input[type="number"],
+      input[type="text"] {
+        width: 100%;
+        padding: 10px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: color-mix(in oklab, var(--card), black 5%);
+        color: var(--text);
+        outline: none;
+      }
+
+      input[type="file"] {
+        width: 100%;
+      }
+
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+
+      button {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: color-mix(in oklab, var(--card), black 8%);
+        color: var(--text);
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button.primary {
+        border-color: color-mix(in oklab, var(--accent), white 30%);
+        background: color-mix(in oklab, var(--accent), black 35%);
+      }
+
+      button.danger {
+        border-color: color-mix(in oklab, var(--danger), white 35%);
+        background: color-mix(in oklab, var(--danger), black 35%);
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .hint {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.55;
+        margin-top: 10px;
+      }
+
+      .drop {
+        border: 1px dashed color-mix(in oklab, var(--border), var(--accent) 20%);
+        border-radius: 12px;
+        padding: 14px;
+        background: color-mix(in oklab, var(--card), transparent 0%);
+      }
+      .drop.isDrag {
+        outline: 2px solid color-mix(in oklab, var(--accent), transparent 30%);
+        outline-offset: 2px;
+      }
+
+      .status {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: color-mix(in oklab, var(--card), black 8%);
+        font-size: 13px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+      }
+      .status.ok {
+        border-color: color-mix(in oklab, var(--ok), white 55%);
+      }
+      .status.err {
+        border-color: color-mix(in oklab, var(--danger), white 55%);
+      }
+
+      .preview {
+        display: grid;
+        grid-template-columns: 130px 1fr;
+        gap: 12px;
+        align-items: start;
+      }
+      @media (max-width: 520px) {
+        .preview {
+          grid-template-columns: 1fr;
+        }
+      }
+      .thumb {
+        width: 130px;
+        height: 130px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        overflow: hidden;
+        background: color-mix(in oklab, var(--card), black 10%);
+        display: grid;
+        place-items: center;
+      }
+      .thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+          "Courier New", monospace;
+      }
+
+      .mapWrap {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: color-mix(in oklab, var(--card), black 10%);
+      }
+      canvas#map {
+        width: 100%;
+        height: 360px;
+        display: block;
+        background: #0b1020;
+      }
+      .mapBar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px;
+        border-top: 1px solid var(--border);
+      }
+      .mapBtns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .pill {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>写真に緯度・経度を追加（EXIF GPSを書き込み）</h1>
+          <div class="sub">
+            JPEGを選ぶ → 緯度・経度を手入力または地図クリック → 位置情報付きJPEGを生成してダウンロードします。<br />
+            画像そのもの（ピクセル）は変更せず、EXIF（APP1）にGPSタグを追加・置換します。
+          </div>
+        </div>
+      </header>
+
+      <div class="grid">
+        <section class="card">
+          <div class="cardHead">
+            <h2>1) 写真を選択</h2>
+          </div>
+          <div class="cardBody">
+            <div id="drop" class="drop" tabindex="0" aria-label="ここに画像をドロップ">
+              <label>画像ファイル（JPEG / PNG）</label>
+              <input id="file" type="file" accept="image/jpeg,image/png" />
+              <div class="hint">
+                ドラッグ&ドロップ対応。PNGは内部でJPEGへ変換してからGPSを付与します。
+              </div>
+            </div>
+
+            <div style="height: 12px"></div>
+
+            <div class="preview">
+              <div class="thumb" id="thumbBox"><span class="pill">プレビュー</span></div>
+              <div class="meta">
+                <div><span class="pill">ファイル名</span> <span class="mono" id="metaName">-</span></div>
+                <div><span class="pill">サイズ</span> <span class="mono" id="metaSize">-</span></div>
+                <div>
+                  <span class="pill">出力名</span> <span class="mono" id="metaOut">-</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="status" class="status" style="display: none"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="cardHead">
+            <h2>2) 緯度・経度を指定</h2>
+          </div>
+          <div class="cardBody">
+            <div class="row">
+              <div>
+                <label>緯度（-90 〜 90）</label>
+                <input id="lat" type="number" inputmode="decimal" step="any" placeholder="例: 35.681236" />
+              </div>
+              <div>
+                <label>経度（-180 〜 180）</label>
+                <input id="lon" type="number" inputmode="decimal" step="any" placeholder="例: 139.767125" />
+              </div>
+            </div>
+            <div class="actions">
+              <button id="useTokyo" type="button">例: 東京駅</button>
+              <button id="clear" type="button" class="danger">クリア</button>
+            </div>
+            <div class="hint">
+              地図クリックでも入力欄に反映されます。<span class="mono">°（小数度）</span>で入力してください。
+            </div>
+          </div>
+        </section>
+
+        <section class="card" style="grid-column: 1 / -1">
+          <div class="cardHead">
+            <h2>地図（クリックで位置を選択）</h2>
+            <div class="pill">
+              タイル:
+              <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer"
+                >国土地理院（地理院タイル）</a
+              >
+            </div>
+          </div>
+          <div class="cardBody">
+            <div class="mapWrap">
+              <canvas id="map" width="1024" height="720"></canvas>
+              <div class="mapBar">
+                <div class="mapBtns">
+                  <button id="zoomIn" type="button">＋</button>
+                  <button id="zoomOut" type="button">－</button>
+                  <button id="recenter" type="button">入力値へ移動</button>
+                </div>
+                <div class="pill"><span class="mono" id="mapCenter">z=?</span></div>
+              </div>
+            </div>
+            <div class="hint">
+              クリックでピンを置きます。ドラッグで移動、ホイールでズーム（または＋/－）。オンラインでタイルを取得します。
+            </div>
+          </div>
+        </section>
+
+        <section class="card" style="grid-column: 1 / -1">
+          <div class="cardHead">
+            <h2>3) 位置情報付きJPEGを生成</h2>
+          </div>
+          <div class="cardBody">
+            <div class="actions">
+              <button id="download" type="button" class="primary" disabled>位置情報を書き込んでダウンロード</button>
+            </div>
+            <div class="hint">
+              生成したJPEGはローカルで処理されます（サーバーへアップロードしません）。ブラウザによってはEXIF表示が遅い場合があります。
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+
+      /** @typedef {{lat: number, lon: number}} LatLon */
+
+      const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+      const elFile = /** @type {HTMLInputElement} */ ($("file"));
+      const elDrop = $("drop");
+      const elLat = /** @type {HTMLInputElement} */ ($("lat"));
+      const elLon = /** @type {HTMLInputElement} */ ($("lon"));
+      const elStatus = $("status");
+      const elThumbBox = $("thumbBox");
+      const elMetaName = $("metaName");
+      const elMetaSize = $("metaSize");
+      const elMetaOut = $("metaOut");
+      const elDownload = /** @type {HTMLButtonElement} */ ($("download"));
+      const elMap = /** @type {HTMLCanvasElement} */ ($("map"));
+      const elMapCenter = $("mapCenter");
+
+      /** @type {{file: File|null, bytes: Uint8Array|null, previewUrl: string|null, outName: string|null, sourceKind: ("jpeg"|"png"|null)}} */
+      const state = {
+        file: null,
+        bytes: null,
+        previewUrl: null,
+        outName: null,
+        sourceKind: null,
+      };
+
+      function setStatus(kind, msg) {
+        elStatus.style.display = "block";
+        elStatus.classList.remove("ok", "err");
+        elStatus.classList.add(kind === "ok" ? "ok" : "err");
+        elStatus.textContent = msg;
+      }
+
+      function clearStatus() {
+        elStatus.style.display = "none";
+        elStatus.textContent = "";
+        elStatus.classList.remove("ok", "err");
+      }
+
+      function formatBytes(n) {
+        if (!Number.isFinite(n)) return "-";
+        const units = ["B", "KB", "MB", "GB"];
+        let v = n;
+        let i = 0;
+        while (v >= 1024 && i < units.length - 1) {
+          v /= 1024;
+          i++;
+        }
+        return `${v.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+      }
+
+      function isJpeg(bytes) {
+        return bytes && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      }
+
+      function isPng(bytes) {
+        return (
+          bytes &&
+          bytes.length >= 8 &&
+          bytes[0] === 0x89 &&
+          bytes[1] === 0x50 &&
+          bytes[2] === 0x4e &&
+          bytes[3] === 0x47 &&
+          bytes[4] === 0x0d &&
+          bytes[5] === 0x0a &&
+          bytes[6] === 0x1a &&
+          bytes[7] === 0x0a
+        );
+      }
+
+      function sanitizeOutName(name) {
+        const m = name.match(/^(.*?)(\.[^.]+)?$/);
+        const base = m ? m[1] : name;
+        return `${base}_geo.jpg`;
+      }
+
+      function blobToUint8Array(blob) {
+        return blob.arrayBuffer().then((buf) => new Uint8Array(buf));
+      }
+
+      function loadImageFromObjectUrl(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error("画像の読み込みに失敗しました。"));
+          img.src = url;
+        });
+      }
+
+      async function pngToJpegBytes(pngFile, quality = 0.92) {
+        const url = URL.createObjectURL(pngFile);
+        try {
+          const img = /** @type {HTMLImageElement} */ (await loadImageFromObjectUrl(url));
+          const canvas = document.createElement("canvas");
+          canvas.width = img.naturalWidth || img.width;
+          canvas.height = img.naturalHeight || img.height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Canvasが利用できません。");
+          // PNGの透明は白背景で合成
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+          const blob = await new Promise((resolve, reject) => {
+            canvas.toBlob(
+              (b) => (b ? resolve(b) : reject(new Error("JPEG変換に失敗しました。"))),
+              "image/jpeg",
+              quality
+            );
+          });
+          return await blobToUint8Array(/** @type {Blob} */ (blob));
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+
+      async function loadFile(file) {
+        clearStatus();
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        const kind = isJpeg(bytes) ? "jpeg" : isPng(bytes) ? "png" : null;
+        if (!kind) {
+          setStatus("err", "JPEG/PNGとして認識できませんでした。別の画像を選んでください。");
+          return;
+        }
+
+        state.file = file;
+        state.sourceKind = kind;
+        state.outName = sanitizeOutName(file.name || "photo.jpg");
+        elMetaName.textContent = file.name || "-";
+        elMetaSize.textContent = formatBytes(file.size);
+        elMetaOut.textContent = state.outName;
+
+        if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+        state.previewUrl = URL.createObjectURL(file);
+        elThumbBox.innerHTML = "";
+        const img = document.createElement("img");
+        img.alt = "選択した写真のプレビュー";
+        img.src = state.previewUrl;
+        elThumbBox.appendChild(img);
+
+        updateDownloadEnabled();
+        if (kind === "jpeg") {
+          state.bytes = bytes;
+          setStatus("ok", "JPEGを読み込みました。緯度・経度を指定してください。");
+        } else {
+          state.bytes = null;
+          setStatus("ok", "PNGを読み込みました。出力時にJPEGへ変換してから位置情報を付与します。");
+        }
+      }
+
+      function parseLatLonFromInputs() {
+        const lat = Number(elLat.value);
+        const lon = Number(elLon.value);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        if (lat < -90 || lat > 90) return null;
+        if (lon < -180 || lon > 180) return null;
+        return { lat, lon };
+      }
+
+      function updateDownloadEnabled() {
+        const ll = parseLatLonFromInputs();
+        elDownload.disabled = !((state.bytes || state.sourceKind === "png") && ll);
+      }
+
+      function setLatLonInputs(lat, lon, alsoRecenter = true) {
+        elLat.value = String(lat);
+        elLon.value = String(lon);
+        updateDownloadEnabled();
+        map.setMarker({ lat, lon });
+        if (alsoRecenter) map.setCenter({ lat, lon });
+      }
+
+      // -------------------------
+      // EXIF(GPS) writer (minimal)
+      // -------------------------
+
+      function toDmsRational(absDeg) {
+        const deg = Math.floor(absDeg);
+        const minFloat = (absDeg - deg) * 60;
+        const min = Math.floor(minFloat);
+        const secFloat = (minFloat - min) * 60;
+        const secDen = 10000;
+        const secNum = Math.round(secFloat * secDen);
+        return {
+          deg: [deg, 1],
+          min: [min, 1],
+          sec: [secNum, secDen],
+        };
+      }
+
+      function buildExifGpsSegment(ll) {
+        // Build Exif APP1 segment payload (excluding marker+length).
+        // Format: "Exif\0\0" + TIFF header + IFD0 (with GPS pointer) + GPS IFD + rational data.
+
+        const latRef = ll.lat >= 0 ? "N" : "S";
+        const lonRef = ll.lon >= 0 ? "E" : "W";
+        const latAbs = Math.abs(ll.lat);
+        const lonAbs = Math.abs(ll.lon);
+        const latDms = toDmsRational(latAbs);
+        const lonDms = toDmsRational(lonAbs);
+
+        // Big-endian TIFF ("MM")
+        // We'll place TIFF header at offset 0 in tiff area (immediately after Exif\0\0).
+        // TIFF header: 8 bytes: "MM" 0x002A offsetToIFD0(=8)
+        // IFD0: 2 bytes count(=1) + entry(12) + nextIFD(4)
+        // GPS IFD: 2 bytes count(=5) + 5*12 entries + nextIFD(4)
+        // Data area: GPSVersionID(4 bytes), LatRef(2 bytes), LonRef(2 bytes), Lat rationals(24 bytes), Lon rationals(24 bytes)
+
+        const tiffHeaderSize = 8;
+        const ifd0Count = 1;
+        const ifd0Size = 2 + ifd0Count * 12 + 4;
+        const gpsCount = 5;
+        const gpsIfdSize = 2 + gpsCount * 12 + 4;
+
+        const dataGpsVersionSize = 4; // 4 bytes
+        const dataRefSize = 2; // "N\0" etc.
+        const dataLatSize = 3 * 8; // 3 rationals
+        const dataLonSize = 3 * 8;
+
+        const dataAreaSize = dataGpsVersionSize + dataRefSize + dataRefSize + dataLatSize + dataLonSize;
+        const tiffSize = tiffHeaderSize + ifd0Size + gpsIfdSize + dataAreaSize;
+
+        const exifHeader = new TextEncoder().encode("Exif\0\0");
+        const payload = new Uint8Array(exifHeader.length + tiffSize);
+        payload.set(exifHeader, 0);
+
+        const tiffOffset = exifHeader.length;
+        const dv = new DataView(payload.buffer, payload.byteOffset + tiffOffset, tiffSize);
+
+        // TIFF header
+        dv.setUint8(0, 0x4d);
+        dv.setUint8(1, 0x4d);
+        dv.setUint16(2, 0x002a, false);
+        dv.setUint32(4, 8, false); // IFD0 at offset 8 from TIFF start
+
+        // Offsets (relative to TIFF start)
+        const ifd0Offset = 8;
+        const gpsIfdOffset = ifd0Offset + ifd0Size; // right after IFD0
+        const dataOffset = gpsIfdOffset + gpsIfdSize;
+
+        // IFD0
+        let p = ifd0Offset;
+        dv.setUint16(p, ifd0Count, false);
+        p += 2;
+        // Entry: GPSInfoIFDPointer (0x8825), type LONG(4), count 1, value=offset to gps IFD
+        dv.setUint16(p + 0, 0x8825, false);
+        dv.setUint16(p + 2, 4, false);
+        dv.setUint32(p + 4, 1, false);
+        dv.setUint32(p + 8, gpsIfdOffset, false);
+        p += 12;
+        dv.setUint32(p, 0, false); // next IFD = none
+
+        // GPS IFD entries
+        p = gpsIfdOffset;
+        dv.setUint16(p, gpsCount, false);
+        p += 2;
+
+        // We'll write data sequentially in data area
+        let dataP = dataOffset;
+        const offGpsVersion = dataP; // 4 bytes
+        dv.setUint8(offGpsVersion + 0, 2);
+        dv.setUint8(offGpsVersion + 1, 3);
+        dv.setUint8(offGpsVersion + 2, 0);
+        dv.setUint8(offGpsVersion + 3, 0);
+        dataP += dataGpsVersionSize;
+
+        const offLatRef = dataP;
+        dv.setUint8(offLatRef + 0, latRef.charCodeAt(0));
+        dv.setUint8(offLatRef + 1, 0);
+        dataP += dataRefSize;
+
+        const offLonRef = dataP;
+        dv.setUint8(offLonRef + 0, lonRef.charCodeAt(0));
+        dv.setUint8(offLonRef + 1, 0);
+        dataP += dataRefSize;
+
+        const offLat = dataP;
+        // 3 rationals: deg/min/sec, each 8 bytes (num, den)
+        const writeRational = (off, num, den) => {
+          dv.setUint32(off + 0, num >>> 0, false);
+          dv.setUint32(off + 4, den >>> 0, false);
+        };
+        writeRational(offLat + 0, latDms.deg[0], latDms.deg[1]);
+        writeRational(offLat + 8, latDms.min[0], latDms.min[1]);
+        writeRational(offLat + 16, latDms.sec[0], latDms.sec[1]);
+        dataP += dataLatSize;
+
+        const offLon = dataP;
+        writeRational(offLon + 0, lonDms.deg[0], lonDms.deg[1]);
+        writeRational(offLon + 8, lonDms.min[0], lonDms.min[1]);
+        writeRational(offLon + 16, lonDms.sec[0], lonDms.sec[1]);
+        dataP += dataLonSize;
+
+        // Helper to write GPS IFD entry
+        const writeEntry = (tag, type, count, valueOrOffset) => {
+          dv.setUint16(p + 0, tag, false);
+          dv.setUint16(p + 2, type, false);
+          dv.setUint32(p + 4, count >>> 0, false);
+          dv.setUint32(p + 8, valueOrOffset >>> 0, false);
+          p += 12;
+        };
+
+        // Tags:
+        // 0x0000 GPSVersionID BYTE[4] => offset
+        writeEntry(0x0000, 1, 4, offGpsVersion);
+        // 0x0001 GPSLatitudeRef ASCII[2] => offset
+        writeEntry(0x0001, 2, 2, offLatRef);
+        // 0x0002 GPSLatitude RATIONAL[3] => offset
+        writeEntry(0x0002, 5, 3, offLat);
+        // 0x0003 GPSLongitudeRef ASCII[2] => offset
+        writeEntry(0x0003, 2, 2, offLonRef);
+        // 0x0004 GPSLongitude RATIONAL[3] => offset
+        writeEntry(0x0004, 5, 3, offLon);
+
+        dv.setUint32(p, 0, false); // next IFD = none
+
+        return payload;
+      }
+
+      function replaceOrInsertExifApp1(jpegBytes, exifPayload) {
+        // Returns new JPEG bytes with APP1 Exif replaced or inserted.
+        // Parse segments until SOS (FFDA). Keep everything else.
+        if (!isJpeg(jpegBytes)) throw new Error("Not a JPEG");
+
+        const outChunks = [];
+        outChunks.push(jpegBytes.slice(0, 2)); // SOI
+        let i = 2;
+        let inserted = false;
+        let replaced = false;
+
+        const makeApp1 = (payload) => {
+          const len = payload.length + 2; // length includes length field itself
+          const seg = new Uint8Array(2 + 2 + payload.length);
+          seg[0] = 0xff;
+          seg[1] = 0xe1;
+          seg[2] = (len >> 8) & 0xff;
+          seg[3] = len & 0xff;
+          seg.set(payload, 4);
+          return seg;
+        };
+
+        const newApp1 = makeApp1(exifPayload);
+
+        while (i < jpegBytes.length) {
+          if (jpegBytes[i] !== 0xff) {
+            throw new Error("JPEGセグメントの解析に失敗しました（0xFF marker不正）");
+          }
+
+          // Handle fill bytes (0xFF...)
+          let marker = jpegBytes[i + 1];
+          let j = i + 1;
+          while (marker === 0xff) {
+            j++;
+            marker = jpegBytes[j];
+          }
+          i = j - 1; // i points at 0xFF
+          marker = jpegBytes[i + 1];
+
+          // Start of Scan: rest is image data until EOI; no lengths after SOS header
+          if (marker === 0xda) {
+            if (!inserted && !replaced) {
+              // If we haven't inserted yet, insert before SOS.
+              outChunks.push(newApp1);
+              inserted = true;
+            }
+            outChunks.push(jpegBytes.slice(i)); // include SOS through end
+            break;
+          }
+
+          // EOI
+          if (marker === 0xd9) {
+            if (!inserted && !replaced) {
+              outChunks.push(newApp1);
+              inserted = true;
+            }
+            outChunks.push(jpegBytes.slice(i, i + 2));
+            break;
+          }
+
+          // Standalone markers (RSTn, SOI handled, TEM)
+          if (
+            (marker >= 0xd0 && marker <= 0xd7) ||
+            marker === 0x01 ||
+            marker === 0xd8
+          ) {
+            outChunks.push(jpegBytes.slice(i, i + 2));
+            i += 2;
+            continue;
+          }
+
+          if (i + 4 > jpegBytes.length) throw new Error("JPEGセグメント長が不足しています。");
+          const segLen = (jpegBytes[i + 2] << 8) | jpegBytes[i + 3];
+          if (segLen < 2) throw new Error("JPEGセグメント長が不正です。");
+          const segStart = i;
+          const segEnd = i + 2 + segLen;
+          if (segEnd > jpegBytes.length) throw new Error("JPEGセグメントが終端を超えています。");
+
+          const isApp1 = marker === 0xe1;
+          if (isApp1 && segLen >= 2 + 6) {
+            const header = jpegBytes.slice(i + 4, i + 10);
+            const isExif =
+              header[0] === 0x45 &&
+              header[1] === 0x78 &&
+              header[2] === 0x69 &&
+              header[3] === 0x66 &&
+              header[4] === 0x00 &&
+              header[5] === 0x00;
+            if (isExif && !replaced) {
+              outChunks.push(newApp1);
+              replaced = true;
+              // Do not copy old APP1 segment.
+              i = segEnd;
+              continue;
+            }
+          }
+
+          // If we see APP0 (JFIF) and haven't inserted/replaced yet, insert right after it.
+          if (marker === 0xe0 && !inserted && !replaced) {
+            outChunks.push(jpegBytes.slice(segStart, segEnd));
+            outChunks.push(newApp1);
+            inserted = true;
+            i = segEnd;
+            continue;
+          }
+
+          outChunks.push(jpegBytes.slice(segStart, segEnd));
+          i = segEnd;
+        }
+
+        const total = outChunks.reduce((sum, c) => sum + c.length, 0);
+        const out = new Uint8Array(total);
+        let o = 0;
+        for (const c of outChunks) {
+          out.set(c, o);
+          o += c.length;
+        }
+        return out;
+      }
+
+      function downloadBytes(bytes, filename) {
+        const blob = new Blob([bytes], { type: "image/jpeg" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      async function handleDownload() {
+        clearStatus();
+        const ll = parseLatLonFromInputs();
+        if (!state.file) {
+          setStatus("err", "画像が選択されていません。");
+          return;
+        }
+        if (!ll) {
+          setStatus("err", "緯度・経度が未入力または範囲外です。");
+          return;
+        }
+
+        try {
+          let jpegBytes = state.bytes;
+          if (!jpegBytes && state.sourceKind === "png") {
+            setStatus("ok", "PNGをJPEGに変換中…");
+            jpegBytes = await pngToJpegBytes(state.file, 0.92);
+          }
+          if (!jpegBytes || !isJpeg(jpegBytes)) {
+            throw new Error("JPEG生成に失敗しました。");
+          }
+          const exifPayload = buildExifGpsSegment(ll);
+          const out = replaceOrInsertExifApp1(jpegBytes, exifPayload);
+          downloadBytes(out, state.outName || "photo_geo.jpg");
+          setStatus("ok", `位置情報を書き込みました。\nlat=${ll.lat}, lon=${ll.lon}`);
+        } catch (e) {
+          setStatus("err", `書き込みに失敗しました: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+
+      // -------------------------
+      // Minimal slippy map (OSM)
+      // -------------------------
+
+      function clamp(n, a, b) {
+        return Math.min(b, Math.max(a, n));
+      }
+
+      function lonLatToWorld(lon, lat, z) {
+        const scale = 256 * Math.pow(2, z);
+        const x = ((lon + 180) / 360) * scale;
+        const sin = Math.sin((lat * Math.PI) / 180);
+        const y = (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale;
+        return { x, y, scale };
+      }
+
+      function worldToLonLat(x, y, z) {
+        const scale = 256 * Math.pow(2, z);
+        const lon = (x / scale) * 360 - 180;
+        const n = Math.PI - (2 * Math.PI * y) / scale;
+        const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+        return { lon, lat };
+      }
+
+      class TileCache {
+        constructor() {
+          /** @type {Map<string, HTMLImageElement>} */
+          this.map = new Map();
+        }
+        /** @param {string} key */
+        get(key) {
+          return this.map.get(key) || null;
+        }
+        /** @param {string} key @param {HTMLImageElement} img */
+        set(key, img) {
+          if (this.map.size > 250) {
+            // simple eviction
+            const firstKey = this.map.keys().next().value;
+            if (firstKey) this.map.delete(firstKey);
+          }
+          this.map.set(key, img);
+        }
+      }
+
+      class SimpleMap {
+        /**
+         * @param {HTMLCanvasElement} canvas
+         */
+        constructor(canvas) {
+          this.canvas = canvas;
+          /** @type {CanvasRenderingContext2D} */
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Canvasが利用できません。");
+          this.ctx = ctx;
+          this.cache = new TileCache();
+          this._dpr = 1;
+          /** @type {LatLon} */
+          this.center = { lat: 35.681236, lon: 139.767125 };
+          this.zoom = 12;
+          /** @type {LatLon|null} */
+          this.marker = null;
+          this._drag = { active: false, lastX: 0, lastY: 0, moved: false };
+          this._raf = 0;
+          this._draw = this._draw.bind(this);
+          this._attach();
+          this._resize();
+          this.requestDraw();
+        }
+
+        _resize() {
+          const rect = this.canvas.getBoundingClientRect();
+          const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+          const nextW = Math.max(1, Math.round(rect.width * dpr));
+          const nextH = Math.max(1, Math.round(rect.height * dpr));
+          if (this.canvas.width !== nextW || this.canvas.height !== nextH || this._dpr !== dpr) {
+            this._dpr = dpr;
+            this.canvas.width = nextW;
+            this.canvas.height = nextH;
+            this.requestDraw();
+          }
+        }
+
+        requestDraw() {
+          if (this._raf) return;
+          this._raf = requestAnimationFrame(this._draw);
+        }
+
+        setCenter(ll) {
+          this.center = { lat: clamp(ll.lat, -85, 85), lon: ((ll.lon + 540) % 360) - 180 };
+          this.requestDraw();
+        }
+
+        setZoom(z) {
+          const nz = clamp(Math.round(z), 1, 19);
+          if (nz !== this.zoom) {
+            this.zoom = nz;
+            this.requestDraw();
+          }
+        }
+
+        setMarker(ll) {
+          this.marker = ll ? { lat: ll.lat, lon: ll.lon } : null;
+          this.requestDraw();
+        }
+
+        _attach() {
+          const getCanvasXY = (ev) => {
+            const r = this.canvas.getBoundingClientRect();
+            const x = ((ev.clientX - r.left) / r.width) * this.canvas.width;
+            const y = ((ev.clientY - r.top) / r.height) * this.canvas.height;
+            return { x, y };
+          };
+
+          // Keep internal canvas pixels in sync with CSS size to avoid distortion.
+          window.addEventListener("resize", () => this._resize(), { passive: true });
+          if ("ResizeObserver" in window) {
+            const ro = new ResizeObserver(() => this._resize());
+            ro.observe(this.canvas);
+          }
+
+          this.canvas.addEventListener("mousedown", (ev) => {
+            const { x, y } = getCanvasXY(ev);
+            this._drag.active = true;
+            this._drag.lastX = x;
+            this._drag.lastY = y;
+            this._drag.moved = false;
+          });
+
+          window.addEventListener("mouseup", () => {
+            this._drag.active = false;
+          });
+
+          window.addEventListener("mousemove", (ev) => {
+            if (!this._drag.active) return;
+            const { x, y } = getCanvasXY(ev);
+            const dx = x - this._drag.lastX;
+            const dy = y - this._drag.lastY;
+            this._drag.lastX = x;
+            this._drag.lastY = y;
+            if (Math.abs(dx) + Math.abs(dy) > 1.5) this._drag.moved = true;
+
+            const wc = lonLatToWorld(this.center.lon, this.center.lat, this.zoom);
+            const nx = wc.x - dx;
+            const ny = wc.y - dy;
+            const ll = worldToLonLat(nx, ny, this.zoom);
+            this.center = { lat: clamp(ll.lat, -85, 85), lon: ll.lon };
+            this.requestDraw();
+          });
+
+          this.canvas.addEventListener("click", (ev) => {
+            // ignore click right after drag-pan
+            if (this._drag.moved) return;
+            const { x, y } = getCanvasXY(ev);
+            const ll = this.canvasXYToLatLon(x, y);
+            this.marker = { lat: ll.lat, lon: ll.lon };
+            setLatLonInputs(ll.lat, ll.lon, false);
+            this.requestDraw();
+          });
+
+          this.canvas.addEventListener(
+            "wheel",
+            (ev) => {
+              ev.preventDefault();
+              const delta = Math.sign(ev.deltaY);
+              this.setZoom(this.zoom - delta);
+            },
+            { passive: false }
+          );
+        }
+
+        canvasXYToLatLon(x, y) {
+          const wc = lonLatToWorld(this.center.lon, this.center.lat, this.zoom);
+          const cx = this.canvas.width / 2;
+          const cy = this.canvas.height / 2;
+          const wx = wc.x + (x - cx);
+          const wy = wc.y + (y - cy);
+          const ll = worldToLonLat(wx, wy, this.zoom);
+          return { lat: clamp(ll.lat, -85, 85), lon: ll.lon };
+        }
+
+        latLonToCanvasXY(lat, lon) {
+          const wc = lonLatToWorld(this.center.lon, this.center.lat, this.zoom);
+          const w = lonLatToWorld(lon, lat, this.zoom);
+          const cx = this.canvas.width / 2;
+          const cy = this.canvas.height / 2;
+          return { x: cx + (w.x - wc.x), y: cy + (w.y - wc.y) };
+        }
+
+        _tileUrl(z, x, y) {
+          // 国土地理院（標準地図）
+          return `https://cyberjapandata.gsi.go.jp/xyz/std/${z}/${x}/${y}.png`;
+        }
+
+        _draw() {
+          this._raf = 0;
+          const ctx = this.ctx;
+          const w = this.canvas.width;
+          const h = this.canvas.height;
+          ctx.clearRect(0, 0, w, h);
+
+          const z = this.zoom;
+          const wc = lonLatToWorld(this.center.lon, this.center.lat, z);
+          const cx = w / 2;
+          const cy = h / 2;
+          const topLeftWorld = { x: wc.x - cx, y: wc.y - cy };
+
+          const tileSize = 256;
+          const tilesPerAxis = 1 << z;
+          const startX = Math.floor(topLeftWorld.x / tileSize);
+          const startY = Math.floor(topLeftWorld.y / tileSize);
+          const endX = Math.floor((topLeftWorld.x + w) / tileSize);
+          const endY = Math.floor((topLeftWorld.y + h) / tileSize);
+
+          // background
+          ctx.fillStyle = "#0b1020";
+          ctx.fillRect(0, 0, w, h);
+
+          for (let ty = startY; ty <= endY; ty++) {
+            if (ty < 0 || ty >= tilesPerAxis) continue;
+            for (let tx = startX; tx <= endX; tx++) {
+              // wrap x
+              let wtx = tx % tilesPerAxis;
+              if (wtx < 0) wtx += tilesPerAxis;
+              const px = Math.round(tx * tileSize - topLeftWorld.x);
+              const py = Math.round(ty * tileSize - topLeftWorld.y);
+              const key = `${z}/${wtx}/${ty}`;
+              const cached = this.cache.get(key);
+              if (cached && cached.complete) {
+                ctx.drawImage(cached, px, py, tileSize, tileSize);
+              } else {
+                // placeholder
+                ctx.fillStyle = "rgba(255,255,255,0.05)";
+                ctx.fillRect(px, py, tileSize, tileSize);
+                ctx.strokeStyle = "rgba(255,255,255,0.07)";
+                ctx.strokeRect(px, py, tileSize, tileSize);
+                if (!cached) {
+                  const img = new Image();
+                  img.crossOrigin = "anonymous";
+                  img.onload = () => this.requestDraw();
+                  img.onerror = () => {
+                    // leave placeholder
+                  };
+                  img.src = this._tileUrl(z, wtx, ty);
+                  this.cache.set(key, img);
+                }
+              }
+            }
+          }
+
+          // marker
+          if (this.marker) {
+            const m = this.latLonToCanvasXY(this.marker.lat, this.marker.lon);
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, 9, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(96,165,250,0.25)";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, 4.2, 0, Math.PI * 2);
+            ctx.fillStyle = "#60a5fa";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,0.45)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // center crosshair (subtle)
+          ctx.strokeStyle = "rgba(255,255,255,0.14)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx - 10, cy);
+          ctx.lineTo(cx + 10, cy);
+          ctx.moveTo(cx, cy - 10);
+          ctx.lineTo(cx, cy + 10);
+          ctx.stroke();
+
+          elMapCenter.textContent = `z=${z} center=${this.center.lat.toFixed(5)},${this.center.lon.toFixed(5)}`;
+        }
+      }
+
+      const map = new SimpleMap(elMap);
+
+      // -------------------------
+      // Wire up UI
+      // -------------------------
+
+      elFile.addEventListener("change", () => {
+        const f = elFile.files && elFile.files[0] ? elFile.files[0] : null;
+        void loadFile(f);
+      });
+
+      $("useTokyo").addEventListener("click", () => setLatLonInputs(35.681236, 139.767125, true));
+      $("clear").addEventListener("click", () => {
+        elLat.value = "";
+        elLon.value = "";
+        updateDownloadEnabled();
+        map.setMarker(null);
+      });
+      $("zoomIn").addEventListener("click", () => map.setZoom(map.zoom + 1));
+      $("zoomOut").addEventListener("click", () => map.setZoom(map.zoom - 1));
+      $("recenter").addEventListener("click", () => {
+        const ll = parseLatLonFromInputs();
+        if (ll) map.setCenter(ll);
+      });
+
+      elLat.addEventListener("input", () => {
+        updateDownloadEnabled();
+        const ll = parseLatLonFromInputs();
+        if (ll) map.setMarker(ll);
+      });
+      elLon.addEventListener("input", () => {
+        updateDownloadEnabled();
+        const ll = parseLatLonFromInputs();
+        if (ll) map.setMarker(ll);
+      });
+
+      elDownload.addEventListener("click", () => void handleDownload());
+
+      // drag & drop
+      const setDrag = (on) => {
+        elDrop.classList.toggle("isDrag", on);
+      };
+      elDrop.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        setDrag(true);
+      });
+      elDrop.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        setDrag(true);
+      });
+      elDrop.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        setDrag(false);
+      });
+      elDrop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        setDrag(false);
+        const dt = e.dataTransfer;
+        if (!dt || !dt.files || !dt.files[0]) return;
+        // Some browsers disallow programmatic assignment to input.files
+        try {
+          elFile.files = dt.files;
+        } catch (_) {
+          // ignore
+        }
+        void loadFile(dt.files[0]);
+      });
+
+      // initial
+      map.setCenter({ lat: 35.681236, lon: 139.767125 });
+    </script>
+  </body>
+</html>
